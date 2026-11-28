@@ -1,0 +1,84 @@
+# ==============================
+# LaTeX build artifacts
+# ==============================
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.nav
+*.snm
+*.vrb
+*.xdv
+*.thm
+*.idx
+*.ilg
+*.ind
+
+# ==============================
+# Temporary and backup files
+# ==============================
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+*.old
+
+# ==============================
+# Operating system metadata
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
+*:Zone.Identifier
+
+# ==============================
+# Python artifacts
+# ==============================
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# ==============================
+# Virtual environments
+# ==============================
+.venv/
+venv/
+env/
+
+# ==============================
+# Experiment tracking
+# ==============================
+mlruns/
+catboost_info/
+wandb/
+lightning_logs/
+
+# ==============================
+# Large experimental outputs
+# Uncomment if outputs are stored in this repository
+# ==============================
+# outputs/
+# data/
+# *.joblib
+# *.pkl
+# *.parquet
+# *.npz
+
+# ==============================
+# Local editor settings
+# ==============================
+.vscode/
+.idea/
+outputs
+data
+paper

@@ -1,0 +1,1121 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\usepackage{authblk}
+\usepackage{abstract}
+\usepackage{hyperref}
+\usepackage[round,authoryear]{natbib}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{placeins}
+
+\geometry{margin=1in}
+
+\title{\textbf{From Stochastic Acoustic Modeling to Surrogate-Guided Machine Learning: A Cross-Site Framework for Underwater Acoustic Analysis}}
+
+\author[1]{Jorge Creiann Jarme}
+\affil[1]{Ateneo de Naga University, Philippines}
+
+\date{}
+
+\renewcommand{\abstractname}{Abstract}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This study investigates cross-site underwater acoustic modeling through a combination of stochastic analysis, unsupervised acoustic regime discovery, and surrogate-guided machine learning. Using recordings from ten monitoring sites, we examined spectral characteristics, temporal dependencies, and site-level heterogeneity across 25 frequency bands. An initial stochastic modeling framework evaluated Gaussian, robust Gaussian, Gaussian mixture, and jump-diffusion approaches, achieving a public leaderboard score of 0.617241087. We subsequently developed a machine learning pipeline using DBSCAN-derived acoustic noise pseudo-labels, CatBoost surrogate modeling, and a 52-feature representation combining spectral and temporal information. Model performance was assessed through seven-fold Leave-One-Site-Out validation, feature ablation, and explainability analysis. The resulting prediction system achieved a public leaderboard score of 0.692707908, improving upon the stochastic baseline. These findings demonstrate the potential of combining statistical acoustic characterization with surrogate-guided learning for cross-site underwater acoustic analysis. However, pseudo-labels represent acoustic regime membership rather than verified vessel activity, and leaderboard performance does not establish calibrated vessel-energy estimation.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Underwater acoustics; stochastic modeling; acoustic regime discovery; DBSCAN; CatBoost; surrogate learning; temporal feature engineering; cross-site generalization; machine learning.
+
+
+\section*{Introduction}
+
+The ocean is far from silent. Beneath its surface, sound carries information about marine life, environmental conditions, and human activity. For many marine species, acoustic signals are essential for communication, navigation, and survival. Yet, increasing maritime activity introduces persistent underwater noise that can mask biological signals and alter the acoustic environments on which marine ecosystems depend \citep{lindseth2018,erbe2019} Understanding these changing soundscapes is therefore not merely an acoustic engineering problem; it is an important component of marine environmental monitoring and conservation.
+
+Passive acoustic monitoring offers a non-invasive means of observing underwater sound over extended periods. It can support the assessment of ambient soundscapes, vessel-related noise, and biological activity without requiring continuous visual observation \citep{guan2021,vangeel2022}. However, extracting reliable information from these recordings remains challenging. Underwater acoustic signals are temporally variable and influenced by multiple overlapping sources, while differences in recording locations and environmental conditions complicate comparisons across monitoring sites. Consequently, a model that performs well in one location may not generalize reliably to another. This limitation is particularly important for monitoring systems intended to operate across geographically diverse marine environments.
+
+Existing approaches to underwater acoustic analysis include statistical characterization, signal-processing techniques, and machine learning-based recognition. Although these methods can identify patterns associated with acoustic events, reliable analysis requires more than detecting deviations from typical background conditions. Unusual acoustic observations are not necessarily vessel activity, and differences in acoustic distributions do not automatically indicate changes in biological or anthropogenic sources. Cross-site generalization, temporal continuity, and the interpretation of model-generated labels therefore remain important methodological challenges \citep{merchant2012,helal2024}.
+
+This study addresses these challenges through an integrated framework for cross-site underwater acoustic analysis. Using recordings from ten monitoring sites and 25 frequency bands, the study first characterizes spectral structure and temporal behavior through exploratory and stochastic modeling. It then investigates acoustic regime discovery using density-based clustering and develops a CatBoost surrogate model to represent clustering-derived noise patterns. These representations are incorporated into a machine learning pipeline evaluated through Leave-One-Site-Out validation, feature ablation, and comparative model benchmarking. A final prediction framework is assessed using the competition's held-out test data.
+
+The central objective is to investigate whether combining stochastic characterization, unsupervised regime discovery, and surrogate-guided learning can improve predictive performance across heterogeneous underwater recording sites. Rather than treating detected acoustic anomalies as confirmed vessel events, this work distinguishes learned acoustic patterns from verified source identities. By examining both predictive performance and the limitations of pseudo-label-based modeling, the study aims to contribute a reproducible and more cautious approach to large-scale underwater acoustic analysis.
+
+
+\section*{Hardware and Software Used}
+
+All experiments were conducted using a resource-constrained computing environment running Ubuntu through Windows Subsystem for Linux (WSL). Data processing, feature engineering, statistical analysis, and model development were primarily implemented in Python. Jupyter Notebook was used for exploratory analysis and experimental workflows, while standalone Python scripts supported data auditing, preprocessing, and reproducibility.
+
+The machine learning pipeline utilized Scikit-learn, CatBoost, XGBoost, and LightGBM. Data manipulation and numerical operations relied on Pandas and NumPy, while Matplotlib and Seaborn were used for visualization. MLflow was employed for experiment tracking and result management.
+
+Model evaluation and benchmarking were performed using site-level cross-validation, with computational workloads configured to accommodate the available system resources.
+
+
+\section*{Scope and Delimitations}
+
+\subsection*{Scope}
+
+This study focuses on the development and evaluation of an integrated framework for cross-site underwater acoustic analysis. The investigation uses acoustic recordings collected from ten monitoring sites, represented across 25 frequency bands. It examines spectral characteristics, temporal dependencies, and variations in acoustic patterns across recording locations.
+
+The methodological scope includes exploratory data analysis, stochastic modeling, unsupervised acoustic regime discovery using DBSCAN, and surrogate-guided machine learning using CatBoost and other supervised algorithms. The framework incorporates spectral and temporal features and evaluates predictive performance through Leave-One-Site-Out cross-validation. Feature ablation and model comparisons are also conducted to assess the contribution of different modeling components.
+
+The study further evaluates the developed prediction pipeline using the competition's held-out test dataset. Its primary objective is to investigate the predictive utility of combining stochastic characterization, clustering-derived pseudo-labels, and machine learning for heterogeneous underwater acoustic data.
+
+\subsection*{Delimitations}
+
+This study is limited to the available acoustic recordings, metadata, frequency bands, and competition-provided datasets. It does not involve the collection of new underwater recordings or controlled acoustic experiments. The analysis is also constrained by differences in site coverage, recording continuity, and available metadata.
+
+The DBSCAN-derived labels represent acoustic regime membership and anomalous observations rather than independently verified vessel detections. Consequently, the CatBoost surrogate model learns to approximate these clustering-derived labels and should not be interpreted as a calibrated vessel-detection probability.
+
+Furthermore, the study does not establish physical sound-pressure-level calibration, identify individual vessels, determine vessel identities, or independently quantify actual vessel-generated acoustic energy. Such conclusions would require additional reference recordings, source annotations, or calibrated measurements that are not established by the available data.
+
+Finally, model performance on the competition's held-out dataset is evaluated using the provided prediction targets and scoring mechanism. Public leaderboard performance is treated as an empirical benchmark rather than definitive evidence of generalization to all underwater environments or operational marine monitoring systems.
+
+
+The investigation was conducted from a domain-agnostic computational and data science perspective. The researcher approached the dataset primarily through statistical analysis, signal characterization, and machine learning methodologies rather than specialized expertise in marine biology, oceanography, or underwater acoustics. Accordingly, the interpretations presented are limited to the observed data patterns and computational findings and should not be construed as authoritative domain-specific conclusions or a substitute for expert marine scientific assessment.
+
+
+\section*{Review of Related Literature}
+
+\subsection*{Underwater Acoustic Monitoring and Soundscape Analysis}
+
+Underwater acoustic monitoring provides a means of examining marine environments through sound, particularly in settings where continuous visual observation is impractical. Acoustic recordings can contain information associated with biological activity, environmental conditions, and anthropogenic noise. However, interpreting these recordings requires consideration of the physical properties of underwater sound and the limitations of the measurement process. Best-practice recommendations emphasize the importance of accounting for both sound pressure and particle motion, particularly when investigating biological exposure to underwater noise \citep{nedelec2021}.
+
+For computational analysis, this distinction is important because acoustic measurements should not automatically be interpreted as direct representations of biological or anthropogenic sources. Observed spectral patterns may reflect multiple interacting factors, including environmental conditions, propagation effects, and overlapping sound sources. Accordingly, the present study focuses on computationally observable acoustic characteristics rather than making direct biological or physical source-attribution claims.
+
+\subsection*{Machine Learning for Underwater Acoustic Classification}
+
+Machine learning has become an important approach to underwater acoustic signal analysis. Existing research has examined deep-learning methods for underwater acoustic classification, including convolutional neural networks, frequency and time-frequency representations, feature extraction, and transfer learning. Limited availability of publicly labeled underwater acoustic datasets remains a major challenge for reproducibility and methodological development \citep{domingos2022}.
+
+Data augmentation and underwater acoustic channel modeling have also been investigated as approaches to improving recognition under limited training data and variable propagation conditions \citep{li2023}. These studies establish the relevance of feature engineering, data representation, and robustness in underwater acoustic machine learning.
+
+The present study differs in its emphasis on cross-site acoustic characterization using a combination of stochastic models, density-based clustering, surrogate modeling, and conventional supervised learning. Rather than assuming the availability of verified vessel labels, it investigates the predictive utility of clustering-derived acoustic patterns.
+
+\subsection*{Unsupervised Learning and Cross-Site Acoustic Representation}
+
+The limited availability of labeled underwater recordings has encouraged the use of unsupervised and representation-learning approaches. Recent research has demonstrated that contrastive learning can organize passive acoustic recordings into recurring patterns across multiple marine monitoring sites, supporting the discovery of both shared and site-specific acoustic signatures \citep{acs2026}.
+
+This direction is relevant to the use of clustering in acoustic analysis. Density-based methods such as DBSCAN can identify dense regions of feature space and observations that do not belong to these regions. Nevertheless, a clustering-derived noise label indicates deviation from the learned density structure rather than a verified physical event. In this study, DBSCAN is therefore used for acoustic regime discovery and pseudo-label generation, while the CatBoost surrogate model learns to approximate these computationally derived labels. Neither component is treated as an independently validated vessel detector.
+
+\subsection*{Cross-Site Generalization and Structured Validation}
+
+A central challenge in multi-site acoustic modeling is determining whether predictive patterns remain useful when observations originate from recording locations not represented during training. Randomly dividing observations into training and validation subsets may produce overly optimistic performance estimates when observations share temporal, spatial, or hierarchical dependencies.
+
+Research on structured cross-validation demonstrates that conventional random splitting can underestimate predictive error when dependencies between training and validation observations are not adequately controlled. Group-based, spatial, and temporal validation strategies are therefore recommended when the objective is prediction on unseen locations or groups \citep{roberts2017}.
+
+In the context of underwater acoustic recordings, monitoring sites can exhibit different acoustic distributions and recording characteristics. Consequently, validation that withholds entire sites provides a more demanding assessment of cross-site predictive performance than random observation-level splitting. The present study adopts Leave-One-Site-Out validation to evaluate model behavior when each monitoring site is excluded from training in turn.
+
+\subsection*{Research Gap and Positioning of the Present Study}
+
+Existing literature demonstrates the importance of underwater acoustic monitoring, machine learning-based classification, data augmentation, unsupervised representation learning, and structured model validation. However, these methodological directions do not necessarily establish how stochastic acoustic characterization, clustering-derived pseudo-labels, and supervised surrogate learning behave when integrated into a single cross-site modeling framework.
+
+The present study investigates this methodological intersection using acoustic recordings from ten monitoring sites and 25 frequency bands. It combines stochastic modeling, DBSCAN-based acoustic regime discovery, CatBoost surrogate learning, temporal feature engineering, and comparative supervised modeling. Model performance is examined through Leave-One-Site-Out validation and feature ablation, with an additional evaluation on the competition-provided held-out test dataset.
+
+The study does not assume that acoustic anomalies correspond to vessel activity or that surrogate outputs represent calibrated vessel probabilities or energy contributions. Instead, it examines whether computationally derived acoustic representations can improve predictive performance across heterogeneous recording sites. This distinction defines the study's contribution as a domain-agnostic investigation of cross-site acoustic modeling rather than a claim of definitive vessel identification or marine-source attribution.
+
+
+\section*{Methodology}
+
+\subsection{Extract, Transform, and Load (ETL)}
+
+\textbf{Rationale:} A consistent data preparation pipeline is necessary to ensure that acoustic recordings from different monitoring sites can be processed, compared, and analyzed under a common representation. Data quality and preprocessing are important because inconsistencies in input data can propagate through subsequent statistical analyses and machine learning models \citep{dasu2003,han2011}. 
+
+\textbf{Procedure:}
+
+The dataset was extracted from the provided competition files and organized according to its corresponding recording sites, temporal observations, and frequency-band measurements. The input files were loaded into the Python environment and converted into structured tabular representations for subsequent processing.
+
+The extraction stage involved:
+\begin{enumerate}
+    \item Loading the available training, testing, and supporting metadata files.
+    \item Identifying the available recording sites and their corresponding observations.
+    \item Extracting the acoustic measurements across the 25 frequency bands.
+    \item Preserving relevant temporal and site identifiers for downstream analysis.
+\end{enumerate}
+
+During transformation, the data were inspected for missing values, invalid observations, inconsistent column structures, and potential data-quality issues. Data types and column names were standardized to support consistent numerical operations. The resulting datasets were organized into analysis-ready structures while retaining the site and temporal information required for grouped evaluation.
+
+The processed data were subsequently loaded into the analytical pipeline for exploratory analysis, stochastic modeling, feature engineering, and machine learning.
+
+\subsection{Exploratory Data Analysis (EDA)}
+
+\textbf{Rationale:} Exploratory data analysis provides an initial understanding of the structure, distribution, variability, and potential irregularities within a dataset before formal modeling. Rather than beginning with assumptions about the underlying data-generating process, EDA uses descriptive statistics and visualization to identify patterns and formulate appropriate analytical strategies \citep{tukey1977,han2011}.
+
+For this study, EDA was necessary because underwater acoustic recordings may exhibit frequency-dependent behavior, temporal variation, and differences across monitoring locations.
+
+\textbf{Procedure:}
+
+The exploratory analysis examined the dataset from four complementary perspectives:
+
+\textbf{1. Dataset Structure and Quality}
+
+The initial analysis evaluated the overall structure of the dataset, including the number of observations, available features, frequency bands, monitoring sites, and temporal records. Missingness, data types, duplicated observations where identifiable, and numerical validity were examined to establish the reliability of the input data.
+
+\textbf{2. Frequency-Domain Characteristics}
+
+The acoustic measurements across the 25 frequency bands were examined to identify differences in spectral distributions and frequency-dependent variation. Descriptive statistics, including the mean, median, standard deviation, minimum, maximum, and selected quantiles, were calculated to summarize the observed measurements.
+
+Frequency-band distributions were also compared to identify bands exhibiting greater variability or distinct measurement patterns. These analyses provided an initial characterization of the spectral structure without assuming that individual bands corresponded to specific biological or anthropogenic sources.
+
+\textbf{3. Temporal Characteristics}
+
+Temporal variation was examined to determine how acoustic measurements changed across consecutive observations. The analysis considered changes in individual frequency bands and broader acoustic patterns over time.
+
+Temporal differences were particularly relevant to identifying transitions between relatively stable and changing acoustic conditions. These observations informed the subsequent construction of temporal-difference features and the investigation of stochastic models.
+
+\textbf{4. Cross-Site Heterogeneity}
+
+The distributions of acoustic measurements were compared across monitoring sites to investigate location-dependent variation. Site-level descriptive statistics and distributional comparisons were used to identify differences in acoustic characteristics between recording locations.
+
+This analysis was important because a model trained on observations from one site may not necessarily generalize to another site with a different acoustic distribution. The observed heterogeneity consequently informed the use of site-level validation rather than relying exclusively on random observation-level splitting \citep{roberts2017}.
+
+\textbf{EDA Outputs:}
+
+The exploratory stage produced descriptive summaries, spectral distribution analyses, temporal comparisons, and site-level distribution assessments. These results guided the subsequent feature-engineering and modeling stages.
+
+\subsection{Data Preprocessing and Acoustic Representation}
+
+\textbf{Rationale:} Raw acoustic measurements provide the foundation for analysis, but their original representation may not adequately capture temporal changes or differences between recording conditions. Data preprocessing and representation are essential steps in transforming raw observations into structured inputs suitable for statistical and machine learning algorithms \citep{dasu2003,han2011}.
+
+\textbf{Procedure:}
+
+The acoustic observations were organized into numerical representations containing the 25 available frequency-band measurements. Site and temporal identifiers were retained for analyses requiring recording-location and observation-order information.
+
+The preprocessing stage also involved checking numerical values and ensuring that the input representation was compatible with the selected algorithms. Where necessary, numerical arrays were converted into appropriate data types to support computational efficiency and model compatibility.
+
+The original spectral measurements were retained as the basis of the spectral representation. Temporal information was subsequently incorporated through feature engineering rather than being discarded during preprocessing.
+
+Importantly, the acoustic measurements were treated according to their supplied numerical representation. Since physical calibration was not independently established, the values were not interpreted as calibrated sound-pressure levels or used to calculate physical acoustic energy directly.
+
+\subsection{Stochastic Acoustic Modeling}
+
+\textbf{Rationale:} Stochastic modeling provides a framework for describing uncertainty and variability in observed data. Probabilistic approaches can represent observations through distributional assumptions and mixtures of probability distributions, while stochastic processes can describe changes over time \citep{bishop2006,hastie2009}.
+
+These approaches were investigated as an initial means of characterizing acoustic behavior and establishing a statistical baseline against which subsequent machine learning methods could be compared.
+
+\textbf{Procedure:}
+
+Four stochastic modeling approaches were investigated:
+
+\textbf{1. Gaussian Modeling}
+
+A Gaussian model was used to characterize acoustic observations through a normal distribution parameterized by its mean and variance. This provided a baseline representation of the distributional behavior of the acoustic measurements.
+
+\textbf{2. Robust Gaussian Modeling}
+
+A robust Gaussian approach was investigated to reduce the influence of potentially extreme observations on the estimated distributional characteristics. This provided an alternative to conventional Gaussian modeling when the observed acoustic measurements exhibited irregularities or deviations from the assumed distribution.
+
+\textbf{3. Gaussian Mixture Modeling}
+
+Gaussian Mixture Models (GMMs) were examined to represent acoustic observations as combinations of multiple Gaussian distributions. A mixture model can represent heterogeneous observations through multiple component distributions rather than assuming a single underlying Gaussian distribution \citep{bishop2006}.
+
+\textbf{4. Jump-Diffusion Modeling}
+
+A jump-diffusion approach was investigated to represent temporal behavior involving both gradual variation and comparatively abrupt changes. The model provided a stochastic framework for examining acoustic transitions that may not be adequately represented by continuous variation alone.
+
+The stochastic approaches were evaluated using the competition's prescribed evaluation procedure. Their results served as an initial benchmark for assessing the subsequent machine learning pipeline.
+
+\subsection{Unsupervised Acoustic Regime Discovery Using DBSCAN}
+
+\textbf{Rationale:} The availability of directly verified vessel observations was insufficient for using supervised vessel labels during the acoustic regime discovery stage. An unsupervised approach was therefore used to identify recurring density structures and observations that deviated from those structures.
+
+DBSCAN was selected because it identifies density-connected groups and observations that do not satisfy the specified neighborhood-density requirements, without requiring a predefined number of clusters \citep{ester1996,han2011}.
+
+\textbf{Procedure:}
+
+Density-Based Spatial Clustering of Applications with Noise (DBSCAN) was applied to the acoustic feature representation to identify density-based acoustic groupings.
+
+The algorithm uses two principal parameters:
+
+\begin{itemize}
+    \item \textbf{Epsilon ($\varepsilon$):} Defines the neighborhood radius within which observations are considered spatially close.
+    \item \textbf{Minimum Samples:} Specifies the minimum number of observations required within a neighborhood for an observation to qualify as a core point.
+\end{itemize}
+
+DBSCAN assigns observations to density-connected clusters or identifies them as noise when they do not satisfy the required density conditions.
+
+For the subsequent modeling pipeline, the resulting noise assignments were converted into binary pseudo-labels:
+
+\begin{equation}
+y_i =
+\begin{cases}
+1, & \text{if observation } i \text{ is classified as noise},\\
+0, & \text{otherwise}.
+\end{cases}
+\end{equation}
+
+These pseudo-labels represent membership in the DBSCAN noise category. They were not treated as verified vessel detections, biological events, or direct measurements of vessel-generated acoustic energy.
+
+The resulting labels provided a computational target for the surrogate learning stage.
+
+\subsection{Temporal and Spectral Feature Engineering}
+
+\textbf{Rationale:} Feature engineering transforms raw observations into representations that may expose useful predictive structure to machine learning algorithms. Combining complementary feature representations can provide information that may not be captured by individual measurements alone \citep{hastie2009,han2011}.
+
+In this study, spectral measurements describe the frequency-dependent characteristics of acoustic observations, while temporal differences provide information about how those characteristics change between consecutive observations.
+
+\textbf{Procedure:}
+
+A 52-feature representation was constructed by combining spectral measurements, temporal differences, and broadband features.
+
+The representation consisted of:
+
+\begin{itemize}
+    \item \textbf{25 spectral features:} Original acoustic measurements across the 25 frequency bands.
+    \item \textbf{25 temporal-difference features:} Changes in the corresponding frequency-band measurements between consecutive observations.
+    \item \textbf{2 broadband features:} Additional aggregate features representing broader acoustic characteristics.
+\end{itemize}
+
+For frequency band $j$, the temporal-difference feature was represented as:
+
+\begin{equation}
+\Delta x_{t,j} = x_{t,j} - x_{t-1,j},
+\end{equation}
+
+where $x_{t,j}$ represents the acoustic measurement at time $t$ for frequency band $j$, and $x_{t-1,j}$ represents the corresponding measurement from the preceding observation.
+
+The resulting feature vector for observation $t$ can be expressed as:
+
+\begin{equation}
+\mathbf{X}_t =
+[
+\mathbf{x}_t,
+\Delta\mathbf{x}_t,
+b_{t,1},
+b_{t,2}
+],
+\end{equation}
+
+where $\mathbf{x}_t$ contains the 25 spectral measurements, $\Delta\mathbf{x}_t$ contains the 25 temporal-difference measurements, and $b_{t,1}$ and $b_{t,2}$ represent the two broadband features.
+
+Temporal differences were calculated with respect to the preceding observation within the relevant recording sequence. This preserved the temporal relationship between observations and avoided treating unrelated site sequences as continuous recordings.
+
+The complete representation contained 52 features per observation and was used in the subsequent surrogate modeling and machine learning experiments.
+
+\subsection*{CatBoost Surrogate Explaianbility Modeling}
+
+\textbf{Rationale:} A surrogate model can approximate the behavior of an existing computational procedure through a learned predictive mapping. In this study, DBSCAN provided unsupervised acoustic regime assignments but did not directly provide a predictive function for new observations. A supervised surrogate model was therefore developed to approximate the clustering-derived pseudo-labels.
+
+CatBoost was selected as the surrogate learning algorithm because gradient-boosted decision trees can model nonlinear relationships and interactions within structured feature representations \citep{prokhorenkova2018,hastie2009}.
+
+\textbf{Procedure:}
+
+CatBoost was trained using the engineered acoustic features as predictors and the DBSCAN-derived binary noise assignments as the target variable.
+
+The surrogate model learned a mapping:
+
+\begin{equation}
+f_{\theta}: \mathbf{X}_i \rightarrow \hat{y}_i,
+\end{equation}
+
+where $\mathbf{X}_i$ represents the 52-dimensional acoustic feature vector, $\hat{y}_i$ represents the predicted pseudo-label, and $\theta$ denotes the learned model parameters.
+
+The training process involved fitting the CatBoost model to the pseudo-labeled observations and evaluating its ability to reproduce the DBSCAN-derived classifications on held-out site data.
+
+The trained surrogate was subsequently used to generate predictions for observations not included in its training data. These predictions provided a scalable approximation of the unsupervised acoustic regime assignments.
+
+The surrogate output was interpreted as an estimate of DBSCAN noise-category membership rather than a calibrated probability of vessel presence or a direct estimate of vessel-generated energy.
+
+\subsection{Comparative Machine Learning and Ensemble Benchmarking}
+
+\textbf{Rationale:} The predictive performance of a single model may depend on the structure of the input features and the assumptions of the selected learning algorithm. Comparative benchmarking was therefore conducted to examine whether different model families could capture the acoustic patterns represented by the engineered features and pseudo-labels.
+
+Statistical learning literature provides a foundation for comparing linear methods, tree-based models, boosting, and ensemble approaches under consistent evaluation procedures \citep{hastie2009}. Model selection should also consider stability, limitations, and potential failure modes rather than relying exclusively on a single performance measure \citep{hall2023}.
+
+\textbf{Procedure:}
+
+The 52-feature representation and corresponding pseudo-labels were used to evaluate multiple machine learning algorithms. The benchmark included:
+
+\begin{itemize}
+    \item Ridge Regression
+    \item ExtraTrees
+    \item XGBoost
+    \item LightGBM
+    \item CatBoost
+    \item Voting-based ensembles
+    \item Stacking-based ensembles
+\end{itemize}
+
+The models were evaluated under a common experimental framework to support comparison across algorithm families.
+
+Tree-based approaches were included because they can represent nonlinear relationships and interactions between acoustic features. Ridge Regression provided a regularized linear baseline, while ensemble methods were investigated to determine whether combining model predictions could improve predictive performance.
+
+The benchmark examined both individual model performance and ensemble behavior. Model selection considered performance across held-out recording sites rather than relying solely on aggregate observations.
+
+\subsection{Cross-Site Validation Using Leave-One-Site-Out Evaluation}
+
+\textbf{Rationale:} Random observation-level validation may overestimate predictive performance when observations from the same monitoring site share distributional or recording characteristics. Validation procedures should account for the structure of the data when the objective is to evaluate generalization to previously unseen groups or locations \citep{roberts2017}.
+
+Furthermore, responsible machine learning requires evaluation and debugging procedures that examine model behavior beyond aggregate performance scores \citep{hall2023}.
+
+\textbf{Procedure:}
+
+Leave-One-Site-Out (LOSO) validation was implemented by withholding one recording site during each validation fold. The remaining sites were used for model training, while the excluded site served as the validation set.
+
+For each fold $k$, the training and validation sets were defined as:
+
+\begin{equation}
+\mathcal{D}_{\mathrm{train}}^{(k)}
+=
+\bigcup_{s \neq k} \mathcal{D}_s,
+\end{equation}
+
+\begin{equation}
+\mathcal{D}_{\mathrm{valid}}^{(k)}
+=
+\mathcal{D}_k,
+\end{equation}
+
+where $\mathcal{D}_k$ represents the observations belonging to the held-out site.
+
+The surrogate and comparative machine learning experiments used a seven-site LOSO evaluation framework. Each site was withheld in turn, allowing the models to be assessed under changes in recording-location distributions.
+
+Performance was recorded separately for each held-out site to identify potential differences in generalization behavior. Both site-level results and aggregate performance were considered during model comparison.
+
+This validation strategy was intended to provide a more demanding assessment of cross-site predictive behavior than randomly splitting individual observations.
+
+\subsection{Feature Ablation Analysis}
+
+\textbf{Rationale:} Feature ablation is used to investigate the contribution of selected feature groups to predictive performance. Rather than assuming that a larger feature representation is inherently better, alternative representations are evaluated under comparable experimental conditions \citep{hastie2009,hall2023}.
+
+\textbf{Procedure:}
+
+Two principal feature configurations were compared:
+
+\begin{enumerate}
+    \item \textbf{Spectral-only representation:} The original 25 frequency-band measurements.
+    \item \textbf{Full representation:} The complete 52-feature configuration containing spectral, temporal-difference, and broadband features.
+\end{enumerate}
+
+Both configurations were evaluated using the same general modeling and site-level validation framework.
+
+The comparison examined whether the inclusion of temporal and broadband information improved predictive performance relative to the spectral-only representation.
+
+The relative change in a performance metric was calculated as:
+
+\begin{equation}
+\Delta_{\mathrm{relative}} =
+\frac{M_{\mathrm{full}}-M_{\mathrm{spectral}}}
+{M_{\mathrm{spectral}}}
+\times 100,
+\end{equation}
+
+where $M_{\mathrm{full}}$ represents the metric obtained using the complete feature representation and $M_{\mathrm{spectral}}$ represents the corresponding metric using spectral features alone.
+
+This analysis provided an empirical assessment of the additional predictive information associated with temporal and broadband features.
+
+\subsection{Model Evaluation Metrics}
+
+\textbf{Rationale:} Model evaluation requires metrics that reflect different aspects of predictive performance. In particular, class imbalance can make accuracy alone insufficient for evaluating classification models. Precision-recall analysis and ROC-based measures provide complementary perspectives on classification and ranking performance \citep{hastie2009,hall2023}.
+
+\textbf{Procedure:}
+
+The evaluation included the following metrics:
+
+\textbf{1. Precision-Recall Area Under the Curve (PR-AUC)}
+
+PR-AUC was used to evaluate the relationship between precision and recall across classification thresholds. This metric was particularly relevant when the positive pseudo-label class represented a relatively small proportion of the observations.
+
+\textbf{2. Receiver Operating Characteristic Area Under the Curve (ROC-AUC)}
+
+ROC-AUC was used to measure the model's ability to rank positive pseudo-label observations above negative pseudo-label observations across different classification thresholds.
+
+\textbf{3. Precision-Recall Lift}
+
+Precision-recall lift was used to compare the model's PR-AUC against the baseline positive-class prevalence:
+
+\begin{equation}
+\mathrm{PR\ Lift}
+=
+\frac{\mathrm{PR\text{-}AUC}}
+{\mathrm{Positive\ Class\ Prevalence}}.
+\end{equation}
+
+This provided additional context for interpreting PR-AUC under class imbalance.
+
+\textbf{4. Macro-Averaged Performance}
+
+Macro-averaged performance was calculated by averaging the metric values obtained across the held-out sites:
+
+\begin{equation}
+M_{\mathrm{macro}}
+=
+\frac{1}{K}
+\sum_{k=1}^{K} M_k,
+\end{equation}
+
+where $M_k$ represents the metric obtained for held-out site $k$ and $K$ represents the number of validation sites.
+
+\textbf{5. Pooled Performance}
+
+Pooled performance was calculated by combining the predictions from the held-out sites before computing the corresponding evaluation metric. This provided an aggregate assessment across the evaluated observations.
+
+Macro-averaged and pooled results were considered separately because they represent different aspects of model performance. Macro-averaging gives equal weight to each site, whereas pooled evaluation reflects the combined set of held-out observations.
+
+\subsection{Prediction Fusion and Final Model Generation}
+
+\textbf{Rationale:} Ensemble learning combines information from multiple predictive models to potentially improve predictive performance and reduce dependence on a single model. The statistical learning literature provides theoretical and practical foundations for model averaging and ensemble methods \citep{hastie2009}.
+
+\textbf{Procedure:}
+
+Following model evaluation, the selected predictive components were incorporated into the final prediction pipeline. The pipeline utilized the engineered acoustic representation, the CatBoost surrogate, and the selected machine learning models.
+
+The resulting model outputs were passed through the implemented mathematical fusion procedure to generate the final prediction values.
+
+The fusion stage was intended to integrate complementary predictive information while maintaining compatibility with the competition's output requirements. The resulting predictions were generated for the competition-provided test observations.
+
+The exact fusion operation is defined by the implemented prediction-generation procedure and should be reported using its corresponding mathematical expression and component weights. The fusion output must not be interpreted as a physically calibrated vessel-energy estimate unless independently validated against appropriate acoustic reference measurements.
+
+\subsection{Held-Out Test Prediction and Submission Generation}
+
+\textbf{Rationale:} A final prediction stage was required to apply the developed pipeline to observations without corresponding training labels and generate outputs in the format specified by the competition. Maintaining a clear distinction between validation and final test evaluation is important for reliable model assessment and avoiding unsupported generalization claims \citep{hall2023,hastie2009}.
+
+\textbf{Procedure:}
+
+The finalized prediction pipeline was applied to the competition-provided held-out test dataset. Test observations were processed using the corresponding feature preparation and prediction procedures established during model development.
+
+The final stage involved:
+
+\begin{enumerate}
+    \item Loading the competition-provided test observations.
+    \item Preparing the required acoustic input representation.
+    \item Generating predictions using the selected surrogate and machine learning components.
+    \item Applying the implemented prediction fusion procedure.
+    \item Organizing the resulting predictions according to the required submission structure.
+    \item Checking the generated output for the expected dimensions, column names, and valid numerical values.
+\end{enumerate}
+
+The resulting submission was evaluated using the competition's public leaderboard. The final pipeline achieved a public leaderboard score of 0.692707908, compared with 0.617241087 obtained by the earlier stochastic baseline.
+
+These values represent competition leaderboard scores and are reported separately from the site-level validation metrics. They should not be interpreted as direct estimates of performance across all underwater acoustic environments.
+
+\subsection{Research Reproducibility and Interpretation}
+
+\textbf{Rationale:} Reproducibility and careful interpretation are necessary to distinguish computational findings from claims about physical underwater phenomena. Responsible machine learning emphasizes the importance of model validation, transparency, debugging, and awareness of potential limitations when interpreting predictive outputs \citep{hall2023}.
+
+\textbf{Procedure:}
+
+The experimental workflow was organized into separate stages covering data preparation, exploratory analysis, stochastic modeling, clustering, feature engineering, surrogate learning, comparative benchmarking, validation, and final prediction generation.
+
+Intermediate datasets, model outputs, evaluation results, and visualizations were retained to support comparison between experimental stages.
+
+The interpretation of results was limited to the supplied acoustic measurements and computational procedures. In particular:
+
+\begin{itemize}
+    \item DBSCAN noise assignments were treated as acoustic regime pseudo-labels rather than verified vessel detections.
+    \item CatBoost surrogate predictions were interpreted as approximations of the clustering-derived labels.
+    \item Acoustic measurements were not assumed to be physically calibrated sound-pressure levels.
+    \item Competition leaderboard scores were distinguished from cross-site validation results.
+    \item Model predictions were not interpreted as calibrated vessel probabilities or physical energy contributions without independent reference measurements.
+\end{itemize}
+
+The study was conducted from a domain-agnostic computational and data science perspective. Consequently, the findings are presented as computational observations and methodological results rather than authoritative conclusions about marine biology, oceanography, or underwater acoustic source attribution.
+
+\section*{Results and Discussion}
+
+\subsection*{Dataset Characteristics and Data Quality}
+
+The consolidated dataset contained 1,715,779 acoustic observations
+distributed across ten monitoring sites and seventeen recorder
+deployments. The largest contribution came from Richards Bay, with
+1,001,174 observations, followed by St Croix Island with 250,717
+and St Francis with 169,488. In contrast, Sea Point, Riy Banks, and
+Cape Recife contributed 3,660, 4,121, and 5,928 observations,
+respectively. This uneven distribution indicates substantial
+differences in the volume of available observations across sites.
+
+The consolidated schema contained 62 common frequency-band variables.
+The subsequent modeling experiments used a selected 25-band
+representation. Data-integrity checks identified no missing
+timestamps, missing durations, or file-date and timestamp
+mismatches across the 1,715,779 observations examined. Sampled
+quality-control results also showed complete finite measurements
+across the selected frequency bands at all ten sites.
+
+Despite these positive integrity checks, recording coverage was
+uneven. Richards Bay accounted for approximately 58.35\% of all
+observations, while the three smallest sites contributed relatively
+few samples. Consequently, pooled analyses were interpreted
+alongside site-level analyses to reduce the risk of allowing
+high-volume monitoring locations to dominate the conclusions.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\textwidth]
+    {figures/01_recording_coverage.png}
+    \caption{Temporal recording coverage across monitoring sites.}
+    \label{fig:recording_coverage}
+\end{figure}
+
+
+\subsection*{Spectral Characteristics and Cross-Site Heterogeneity}
+
+Exploratory spectral analysis examined the distribution of acoustic
+measurements across frequency bands and monitoring sites. The
+frequency distribution summaries showed that the acoustic
+measurements exhibited site-dependent statistical characteristics.
+This supports the use of site-level evaluation rather than relying
+exclusively on pooled measurements.
+
+The site-level spectral profiles and site-frequency heatmap were
+used to examine differences in the observed frequency-band
+representations. Pooled and within-site correlation analyses were
+also conducted to distinguish relationships across the complete
+dataset from those observed within individual monitoring locations.
+
+These analyses provide the descriptive basis for the subsequent
+dimensionality-reduction and predictive experiments. Importantly,
+the recorded frequency-band values were treated as supplied
+acoustic measurements; they were not interpreted as calibrated
+sound-pressure levels or directly converted into physical acoustic
+energy.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/01_site_spectral_profiles.png}
+        \caption{Site-level spectral profiles.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/02_frequency_distributions.png}
+        \caption{Frequency-band distributions.}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/03_site_frequency_heatmap.png}
+        \caption{Site-frequency measurement patterns.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/04_pooled_frequency_correlation.png}
+        \caption{Pooled frequency correlations.}
+    \end{subfigure}
+
+    \caption{Exploratory spectral analysis of the acoustic dataset.}
+    \label{fig:spectral_eda}
+\end{figure}
+
+Within-site frequency correlations were additionally examined
+to assess whether pooled frequency relationships were consistent
+within individual monitoring locations.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]
+    {figures/05_within_site_frequency_correlation.png}
+    \caption{Within-site frequency-band correlation structure.}
+    \label{fig:within_site_correlation}
+\end{figure}
+
+
+\subsection*{Temporal Acoustic Characteristics}
+
+Temporal analysis examined the distribution of observations over
+time, daily and monthly acoustic profiles, consecutive spectral
+changes, and recorder-level gaps. The observation intervals were
+not uniformly continuous across all deployments. Although the
+median recording duration was approximately 60 seconds at every
+site, the number and distribution of recording gaps differed
+substantially.
+
+For example, the temporal integrity audit identified 6,903
+intervals exceeding 90 seconds at Richards Bay, 27,153 at
+St Francis, and 9,755 at Fish Hoek. Cape Recife and Riy Banks
+also exhibited substantial discontinuities relative to their
+smaller observation counts. These findings motivated the use
+of recorder-aware temporal segmentation in subsequent
+dependence and stationarity diagnostics.
+
+The daily and monthly summaries were used to examine temporal
+variation at different aggregation scales. Consecutive spectral
+changes were also examined to characterize the magnitude and
+distribution of changes between successive observations.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/02_daily_profile_mean.png}
+        \caption{Daily acoustic profile.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/03_monthly_profile_mean.png}
+        \caption{Monthly acoustic profile.}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/04_spectral_change_distribution.png}
+        \caption{Consecutive spectral changes.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/05_recorder_gap_distribution.png}
+        \caption{Recorder-level gap distribution.}
+    \end{subfigure}
+
+    \caption{Temporal exploratory analysis of acoustic observations.}
+    \label{fig:temporal_eda}
+\end{figure}
+
+
+\subsection*{Principal Component Analysis}
+
+Pooled principal component analysis was performed to examine
+the dimensionality of the selected acoustic representation.
+The first principal component explained 79.95\% of the total
+variance, while the first two components jointly explained
+89.42\%. The first three components accounted for 95.26\%
+of the observed variance.
+
+This concentration of variance indicates that a relatively
+small number of principal components captured much of the
+variation in the pooled representation. However, the
+site-specific PCA summaries demonstrated that dimensionality
+requirements were not identical across monitoring locations.
+The number of components required to explain 95\% of variance
+ranged from three to six among the reported sites.
+
+The difference between pooled and site-specific PCA results
+suggests that the dimensional structure of the acoustic
+measurements was not entirely uniform across locations.
+Accordingly, the pooled representation should not be assumed
+to describe every site equally well.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/pca_site_separation.png}
+        \caption{PCA site separation.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/pca_loadings.png}
+        \caption{PCA component loadings.}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{0.75\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/03_pca_trajectories.png}
+        \caption{Temporal trajectories in PCA space.}
+    \end{subfigure}
+
+    \caption{PCA-based examination of acoustic dimensionality,
+    site-level structure, and temporal variation.}
+    \label{fig:pca_results}
+\end{figure}
+
+
+\subsection*{Temporal Dependence and Stationarity Diagnostics}
+
+Temporal dependence was evaluated using recorder-level
+autocorrelation estimates. The median lag-one autocorrelation
+of the first principal component across the seventeen recorder
+deployments was approximately 0.952. The corresponding median
+lag-five and lag-ten values were approximately 0.894 and
+0.826, respectively.
+
+These results indicate substantial temporal dependence in
+the observed acoustic representation. The persistence of
+autocorrelation at longer lags suggests that consecutive
+observations cannot be treated as independent samples
+without additional consideration of temporal structure.
+
+Stationarity diagnostics further examined autocorrelation
+within continuous segments, increment distributions,
+rolling principal component statistics, and candidate
+change scores. The segment-level results showed variation
+in autocorrelation across recorders and segments, while
+rolling diagnostics demonstrated differences in local
+means and variability.
+
+The candidate change scores were therefore treated as
+potential indicators of changes in the observed acoustic
+representation rather than verified environmental events
+or vessel passages.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/01_temporal_autocorrelation.png}
+        \caption{Temporal autocorrelation.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/02_transition_distributions.png}
+        \caption{Transition distributions.}
+    \end{subfigure}
+
+    \caption{Temporal dependence and transition characteristics.}
+    \label{fig:temporal_dependence}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/01_acf_before_after.png}
+        \caption{Autocorrelation before and after transformation.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/02_increment_distributions.png}
+        \caption{Increment distributions.}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/03_rolling_pc1.png}
+        \caption{Rolling first principal component.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/04_change_scores.png}
+        \caption{Temporal change scores.}
+    \end{subfigure}
+
+    \caption{Stationarity and temporal change diagnostics.}
+    \label{fig:stationarity}
+\end{figure}
+
+
+\subsection*{Stochastic Modeling Benchmark}
+
+Four stochastic approaches were evaluated through
+Leave-One-Site-Out validation: Gaussian diffusion,
+robust Gaussian modeling, a two-component Gaussian
+mixture model, and compound-Poisson jump diffusion.
+
+Performance was assessed using mean negative log-likelihood
+(NLL) across held-out sites. The compound-Poisson jump
+diffusion achieved the lowest mean fold NLL of 1.065170,
+closely followed by the two-component GMM at 1.065288.
+Gaussian diffusion obtained a mean fold NLL of 1.824125,
+while robust Gaussian modeling obtained 7.578809.
+
+The results indicate that the mixture and jump-diffusion
+approaches provided better aggregate distributional
+performance than the Gaussian alternatives under the
+evaluated site-level validation procedure. The small
+difference between the two leading approaches suggests
+that neither should be described as decisively superior
+without considering site-specific results and uncertainty.
+
+\begin{table}[H]
+    \centering
+    \caption{Aggregate stochastic modeling performance
+    under Leave-One-Site-Out validation.}
+    \label{tab:stochastic_loso}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Model} & \textbf{Mean NLL} & \textbf{SD} \\
+        \midrule
+        Compound-Poisson jump diffusion & 1.065170 & 0.508292 \\
+        Two-component GMM & 1.065288 & 0.460558 \\
+        Gaussian diffusion & 1.824125 & 0.593806 \\
+        Robust Gaussian & 7.578809 & 7.733421 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+\subsection*{Machine Learning and Cross-Site Validation}
+
+The machine learning benchmark evaluated seven models
+across seven held-out monitoring sites using a
+Leave-One-Site-Out procedure. The evaluated models were
+Ridge, ExtraTrees, XGBoost, LightGBM, CatBoost, Voting,
+and Stacking.
+
+ExtraTrees obtained the highest macro-averaged PR-AUC,
+with a mean of 0.273838 and a standard deviation of
+0.161770. Voting achieved a mean PR-AUC of 0.262746,
+while Stacking obtained 0.256060. The remaining models
+achieved mean PR-AUC values between 0.217593 and 0.254707.
+
+Stacking achieved the highest mean ROC-AUC at 0.839405,
+followed by Ridge at 0.854546. However, Ridge's
+comparatively low macro PR-AUC of 0.237043 illustrates
+that ROC-AUC and PR-AUC provide different perspectives
+on model performance, particularly under imbalanced
+evaluation conditions.
+
+The standard deviations of the macro PR-AUC results
+were substantial relative to their respective means.
+This indicates considerable variation across held-out
+sites. For example, the Fish Hoek fold produced PR-AUC
+values substantially higher than those observed for
+Durban. Such variation reinforces the importance of
+site-level validation and cautions against interpreting
+pooled performance as uniform cross-site generalization.
+
+\begin{table}[H]
+    \centering
+    \caption{Seven-site Leave-One-Site-Out model performance.}
+    \label{tab:ml_loso}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Model} &
+        \textbf{PR-AUC} &
+        \textbf{ROC-AUC} &
+        \textbf{Brier Score} \\
+        \midrule
+        ExtraTrees & 0.273838 & 0.766192 & 0.036224 \\
+        Voting & 0.262746 & 0.773059 & 0.083349 \\
+        Stacking & 0.256060 & 0.839405 & 0.196525 \\
+        LightGBM & 0.254707 & 0.782536 & 0.133841 \\
+        XGBoost & 0.247083 & 0.767726 & 0.104470 \\
+        Ridge & 0.237043 & 0.854546 & 0.181394 \\
+        CatBoost & 0.217593 & 0.734147 & 0.116671 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/fig01_loso_pr_auc_heatmap.png}
+        \caption{Fold-level PR-AUC.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/fig02_macro_pr_auc.png}
+        \caption{Macro-averaged PR-AUC.}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/fig03_pooled_pr_curves.png}
+        \caption{Pooled precision-recall curves.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]
+        {figures/fig04_pooled_roc_curves.png}
+        \caption{Pooled ROC curves.}
+    \end{subfigure}
+
+    \caption{Cross-site machine learning benchmark results.}
+    \label{fig:ml_benchmark}
+\end{figure}
+
+
+\subsection*{Final Prediction Performance}
+
+The final prediction pipeline was evaluated using the
+competition's held-out test dataset, consisting of
+1,500 test windows. The seven-fold experimental
+configuration contained 21,000 training observations
+and used a 52-feature acoustic representation
+supplemented by the CatBoost surrogate score.
+
+The initial stochastic modeling pipeline achieved
+a public leaderboard score of 0.617241087. The
+subsequent machine learning prediction pipeline
+achieved 0.692707908, representing an absolute
+increase of 0.075466821, or approximately 12.23\%
+relative to the initial score.
+
+This improvement indicates better performance under
+the competition's scoring procedure. However, the
+leaderboard scores are distinct from the LOSO
+validation metrics and should not be interpreted
+as evidence of calibrated vessel-energy estimation
+or verified vessel detection.
+
+\begin{table}[H]
+    \centering
+    \caption{Public leaderboard comparison.}
+    \label{tab:leaderboard}
+    \begin{tabular}{lc}
+        \toprule
+        \textbf{Prediction Pipeline} & \textbf{Public Score} \\
+        \midrule
+        Stochastic baseline & 0.617241087 \\
+        Final machine learning pipeline & 0.692707908 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+\subsection*{Overall Findings}
+
+The experiments reveal three central findings. First,
+the acoustic dataset exhibits substantial site-level
+heterogeneity and uneven temporal coverage. Second,
+the observed acoustic representations contain strong
+temporal dependence, indicating that temporal continuity
+and recording gaps are important considerations in
+model development. Third, the machine learning
+benchmark demonstrates that predictive performance
+varies considerably across held-out sites, even when
+aggregate performance favors a particular model.
+
+The stochastic and machine learning experiments
+therefore provide complementary perspectives.
+Stochastic models characterize the distributional
+behavior of acoustic changes, whereas the machine
+learning pipeline evaluates predictive discrimination
+under the supplied benchmark framework.
+
+All interpretations remain limited to the available
+measurements and computational experiments. Acoustic
+regime assignments and surrogate predictions should
+not be equated with verified vessel activity, and
+the reported benchmark scores do not establish
+physical calibration or direct quantification of
+vessel-generated acoustic energy.
+
+
+\section*{Conclusion}
+
+This study investigated underwater acoustic data through an integrated
+framework combining exploratory data analysis, stochastic modeling,
+temporal diagnostics, unsupervised learning, and surrogate-guided
+machine learning. The analysis demonstrated that the dataset exhibits
+substantial cross-site heterogeneity, uneven recording coverage, and
+strong temporal dependence. These characteristics highlight the
+importance of accounting for monitoring-site differences and temporal
+structure when developing predictive models for underwater acoustic
+measurements.
+
+Principal component analysis showed that the first three components
+explained approximately 95.26\% of the variance in the pooled acoustic
+representation. Stochastic benchmarking identified compound-Poisson
+jump diffusion and Gaussian mixture modeling as the strongest
+distributional approaches based on mean held-out-site negative
+log-likelihood. In the machine learning experiments, ExtraTrees
+achieved the highest macro-averaged PR-AUC across the seven evaluated
+held-out sites, although substantial variation between sites remained.
+
+The final prediction pipeline achieved a public leaderboard score of
+0.692707908, improving upon the initial stochastic baseline score of
+0.617241087. This result demonstrates the practical value of combining
+temporal and spectral representations with surrogate-guided predictive
+modeling under the competition's evaluation framework.
+
+Nevertheless, the findings should be interpreted within the limits
+of the available data and experimental design. Unsupervised acoustic
+regime assignments and surrogate predictions do not constitute
+verified vessel detections. Likewise, competition performance does
+not establish calibrated estimates of vessel-generated acoustic
+energy. The study therefore provides a computational framework for
+cross-site acoustic analysis rather than a validated operational
+vessel-monitoring system.
+
+Overall, the investigation demonstrates the importance of integrating
+statistical characterization, temporal analysis, and site-level
+validation when developing machine learning approaches for
+heterogeneous underwater acoustic datasets.
+
+
+\section*{Recommendations}
+
+Based on the experimental findings and identified limitations,
+the following recommendations are proposed:
+
+\begin{enumerate}
+    \item \textbf{Improve site-level generalization.}
+    Future experiments should investigate domain adaptation,
+    site-specific calibration, and hierarchical modeling to address
+    the substantial performance variation observed across held-out
+    monitoring locations.
+
+    \item \textbf{Incorporate verified acoustic annotations.}
+    Future datasets should include expert-annotated vessel passages,
+    source categories, or controlled reference recordings. These
+    annotations would allow unsupervised acoustic regimes and
+    surrogate predictions to be evaluated against independently
+    verified vessel activity.
+
+    \item \textbf{Investigate alternative temporal representations.}
+    Future work should evaluate sequence-based models, temporal
+    state representations, and change-point methods that explicitly
+    account for recording gaps, temporal dependence, and irregular
+    observation intervals.
+
+    \item \textbf{Expand the evaluation framework.}
+    Additional validation should include more monitoring sites,
+    repeated site-level experiments, uncertainty estimation, and
+    statistical comparisons between competing models. Performance
+    should be reported at both pooled and individual-site levels.
+
+    \item \textbf{Improve physical interpretability and calibration.}
+    Future studies should investigate the availability of calibrated
+    acoustic measurements, recording-system specifications, and
+    reference energy measurements. Such information is necessary
+    before predictions can be interpreted as physically meaningful
+    estimates of vessel-generated acoustic energy.
+
+    \item \textbf{Conduct domain-expert assessment.}
+    Collaboration with marine scientists, underwater acousticians,
+    and passive acoustic monitoring specialists is recommended to
+    assess the ecological and physical interpretation of observed
+    acoustic patterns.
+
+    \item \textbf{Improve computational reproducibility.}
+    Future implementations should preserve complete experiment
+    configurations, preprocessing specifications, model parameters,
+    validation manifests, and prediction-generation procedures.
+    This would support independent replication and systematic
+    comparison of subsequent approaches.
+\end{enumerate}
+
+
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}
